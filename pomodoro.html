@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minimalist Pomodoro</title>
+    <style>
+        /* Extracting colors from colour pallate.png */
+        :root {
+            --color-1: #E8D8C3; /* Light Beige */
+            --color-2: #CBBBA4; /* Tan */
+            --color-3: #F2ECEB; /* Off-white Background */
+            --color-4: #121212; /* Black / Text */
+            --color-5: #8A7E72; /* Taupe / Accent */
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--color-3);
+            color: var(--color-4);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 1rem;
+        }
+
+        .container {
+            background-color: #ffffff;
+            padding: 2rem;
+            border-radius: 16px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+            text-align: center;
+            max-width: 350px;
+            width: 100%;
+        }
+
+        .status {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: var(--color-5);
+            margin-bottom: 0.5rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .timer-display {
+            font-size: 4.5rem;
+            font-weight: 300;
+            margin: 1rem 0;
+            color: var(--color-4);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .settings {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 1.5rem;
+            gap: 10px;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .input-group label {
+            font-size: 0.75rem;
+            color: var(--color-5);
+            margin-bottom: 0.25rem;
+            text-transform: uppercase;
+        }
+
+        .input-group input {
+            width: 60px;
+            padding: 0.5rem;
+            border: 1px solid var(--color-2);
+            border-radius: 8px;
+            text-align: center;
+            background-color: var(--color-3);
+            color: var(--color-4);
+            font-weight: bold;
+            outline: none;
+        }
+
+        .input-group input:focus {
+            border-color: var(--color-5);
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 1.5rem;
+        }
+
+        button {
+            padding: 0.75rem 1.5rem;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+
+        button:active {
+            transform: scale(0.96);
+        }
+
+        .btn-primary {
+            background-color: var(--color-4);
+            color: var(--color-3);
+            flex-grow: 1;
+        }
+
+        .btn-primary:hover {
+            background-color: var(--color-5);
+        }
+
+        .btn-secondary {
+            background-color: var(--color-2);
+            color: var(--color-4);
+        }
+
+        .btn-secondary:hover {
+            background-color: var(--color-1);
+        }
+
+        .stats {
+            margin-top: 1rem;
+            padding-top: 1rem;
+            border-top: 1px solid var(--color-1);
+            font-size: 0.9rem;
+            color: var(--color-5);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .stats strong {
+            color: var(--color-4);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="status" id="status-text">Study Time</div>
+        
+        <div class="timer-display" id="time-display">25:00</div>
+
+        <div class="settings" id="settings-panel">
+            <div class="input-group">
+                <label>Study (m)</label>
+                <input type="number" id="study-input" value="25" min="1">
+            </div>
+            <div class="input-group">
+                <label>Break (m)</label>
+                <input type="number" id="break-input" value="5" min="1">
+            </div>
+            <div class="input-group">
+                <label>Rounds</label>
+                <input type="number" id="rounds-input" value="4" min="1">
+            </div>
+        </div>
+
+        <div class="controls">
+            <button class="btn-primary" id="start-btn">Start</button>
+            <button class="btn-secondary" id="reset-btn">Reset</button>
+        </div>
+
+        <div class="stats">
+            <span>Round: <strong id="current-round">1</strong>/<span id="total-rounds">4</span></span>
+            <span>Today's Total: <strong id="daily-total">0</strong></span>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const timeDisplay = document.getElementById('time-display');
+        const statusText = document.getElementById('status-text');
+        const startBtn = document.getElementById('start-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const studyInput = document.getElementById('study-input');
+        const breakInput = document.getElementById('break-input');
+        const roundsInput = document.getElementById('rounds-input');
+        const currentRoundDisplay = document.getElementById('current-round');
+        const totalRoundsDisplay = document.getElementById('total-rounds');
+        const dailyTotalDisplay = document.getElementById('daily-total');
+        const settingsPanel = document.getElementById('settings-panel');
+
+        // State Variables
+        let timer;
+        let timeLeft = 25 * 60;
+        let isRunning = false;
+        let isStudyTime = true;
+        let currentRound = 1;
+
+        // Initialize Daily Stats from LocalStorage
+        function updateDailyStats(increment = false) {
+            const today = new Date().toLocaleDateString();
+            let data = JSON.parse(localStorage.getItem('pomodoroDailyStats')) || { date: '', total: 0 };
+            
+            // Reset if it's a new day
+            if (data.date !== today) {
+                data = { date: today, total: 0 };
+            }
+            
+            if (increment) {
+                data.total += 1;
+                localStorage.setItem('pomodoroDailyStats', JSON.stringify(data));
+            }
+            
+            dailyTotalDisplay.innerText = data.total;
+        }
+        updateDailyStats();
+
+        // Audio Generation (Beep Beep)
+        async function playAlarmSequence() {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) return;
+            
+            const audioCtx = new AudioContext();
+            
+            const playTone = (freq, duration) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.type = "sine";
+                osc.frequency.value = freq;
+                osc.start();
+                gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + duration);
+                osc.stop(audioCtx.currentTime + duration);
+            };
+
+            const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+            // Play 10 "Beep Beep" sounds
+            for (let i = 0; i < 10; i++) {
+                playTone(800, 0.15); // Beep 1
+                await sleep(200);
+                playTone(1000, 0.15); // Beep 2 (higher pitch)
+                await sleep(600); // Pause before next sequence
+            }
+        }
+
+        // Format time (MM:SS)
+        function formatTime(seconds) {
+            const m = Math.floor(seconds / 60);
+            const s = seconds % 60;
+            return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+        }
+
+        function updateDisplay() {
+            timeDisplay.innerText = formatTime(timeLeft);
+            totalRoundsDisplay.innerText = roundsInput.value;
+            currentRoundDisplay.innerText = currentRound;
+        }
+
+        // Timer Logic
+        function switchMode() {
+            playAlarmSequence();
+            
+            if (isStudyTime) {
+                // Study just finished
+                updateDailyStats(true);
+                
+                if (currentRound >= parseInt(roundsInput.value)) {
+                    // All rounds finished
+                    resetTimer();
+                    statusText.innerText = "Session Complete!";
+                    return;
+                }
+                
+                isStudyTime = false;
+                timeLeft = parseInt(breakInput.value) * 60;
+                statusText.innerText = "Break Time";
+            } else {
+                // Break just finished
+                isStudyTime = true;
+                currentRound++;
+                timeLeft = parseInt(studyInput.value) * 60;
+                statusText.innerText = "Study Time";
+            }
+            updateDisplay();
+        }
+
+        function toggleTimer() {
+            if (isRunning) {
+                clearInterval(timer);
+                startBtn.innerText = "Resume";
+                settingsPanel.style.opacity = "1";
+                settingsPanel.style.pointerEvents = "auto";
+            } else {
+                // Check if starting from fresh
+                if (timeLeft === parseInt(studyInput.value) * 60 && currentRound === 1 && isStudyTime) {
+                   timeLeft = parseInt(studyInput.value) * 60; 
+                }
+                
+                timer = setInterval(() => {
+                    timeLeft--;
+                    updateDisplay();
+                    if (timeLeft <= 0) {
+                        switchMode();
+                    }
+                }, 1000);
+                
+                startBtn.innerText = "Pause";
+                // Fade out settings while running for minimalist look
+                settingsPanel.style.opacity = "0.3";
+                settingsPanel.style.pointerEvents = "none";
+            }
+            isRunning = !isRunning;
+        }
+
+        function resetTimer() {
+            clearInterval(timer);
+            isRunning = false;
+            isStudyTime = true;
+            currentRound = 1;
+            timeLeft = parseInt(studyInput.value) * 60;
+            statusText.innerText = "Study Time";
+            startBtn.innerText = "Start";
+            settingsPanel.style.opacity = "1";
+            settingsPanel.style.pointerEvents = "auto";
+            updateDisplay();
+        }
+
+        // Event Listeners
+        startBtn.addEventListener('click', () => {
+            // Needed to unlock AudioContext on some browsers
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (AudioContext && new AudioContext().state === 'suspended') {
+                 new AudioContext().resume();
+            }
+            toggleTimer();
+        });
+        
+        resetBtn.addEventListener('click', resetTimer);
+        
+        [studyInput, breakInput, roundsInput].forEach(input => {
+            input.addEventListener('change', () => {
+                if (!isRunning) resetTimer();
+            });
+        });
+
+        // Initial setup
+        updateDisplay();
+    </script>
+</body>
+</html>
